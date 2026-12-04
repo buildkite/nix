@@ -1,21 +1,32 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-tag=${AGENT_RELEASE_TAG:-}
-if [[ ! "$tag" =~ ^v4\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-  echo "Expected a stable v4 AGENT_RELEASE_TAG, got: $tag" >&2
-  exit 1
-fi
-version=${tag#v}
-
 repo=buildkite/nix
 release_repo=buildkite/agent
 base=main
-branch="release/nix/${tag}"
 manifest=nix/release.json
 generator="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/nix-release-manifest.jq"
 
 : "${GH_TOKEN:?Missing Nix publishing credential}"
+
+# Discover by version, not publish date: the Agent also ships v3 releases.
+# Read anonymously so the Nix-only Exchange token never leaves this repo's operations.
+tag=$(
+  for ((page = 1; ; page++)); do
+    releases=$(curl -fsSL "https://api.github.com/repos/$release_repo/releases?per_page=100&page=$page") || exit 1
+    jq -r '.[] | select(.draft == false and .prerelease == false)
+      | .tag_name | select(test("^v4\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"))' <<< "$releases" || exit 1
+    if [[ $(jq 'length' <<< "$releases") -lt 100 ]]; then
+      break
+    fi
+  done | sort -V | tail -1
+)
+if [[ -z "$tag" ]]; then
+  echo 'No published stable v4 Agent release found' >&2
+  exit 1
+fi
+version=${tag#v}
+branch="release/nix/${tag}"
 
 # The publisher starts in a fresh checkout of the destination's main branch.
 scratch=$(mktemp -d)
@@ -38,13 +49,6 @@ if [[ -n "$existing" ]]; then
   fi
 fi
 
-# The Exchange token can write only to the Nix repo. Read public Agent release
-# data anonymously so the token is never needed for a second repository.
-if ! curl -fsSL "https://api.github.com/repos/$release_repo/releases/tags/$tag" \
-  | jq -e '.draft == false and .prerelease == false' >/dev/null; then
-  echo "Expected a published stable GitHub release: $tag" >&2
-  exit 1
-fi
 curl -fsSL "https://github.com/$release_repo/releases/download/$tag/buildkite-agent-${version}.SHA256SUMS" \
   | jq -Rs --arg version "$version" -f "$generator" > "$scratch/release.json"
 
