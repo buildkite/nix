@@ -1,0 +1,20 @@
+steps:
+  - label: ":nix: Propose Agent package update"
+    if: build.branch == "main" && build.pull_request.id == null && build.tag == null
+    command: scripts/propose-nix-release.sh
+    agents:
+      queue: hosted
+    concurrency:
+      limit: 1
+      group: "buildkite/nix/agent-release"
+    timeout_in_minutes: 10
+    plugins:
+      - buildkite/just-works#v0.1.0:
+          role-arn: arn:aws:iam::032379705303:role/pipeline-buildkite-nix-release-agent
+          ecr:
+            enabled: false
+          ssm:
+            enabled: false
+          github:
+            changes-enabled: true
+            organization: buildkite
