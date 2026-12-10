@@ -30,9 +30,8 @@ release parameters, and a Nix failure does not fail the Agent release. The
 stable v4 release from GitHub and uses its published checksums.
 
 The publisher opens or reuses a PR that changes only
-[`nix/release.json`](nix/release.json) and requests auto-merge. CODEOWNERS review
-applies to other changes. Auto-merge still waits for the required Buildkite
-check and GitHub approvals, including the organisation's required approval.
+[`nix/release.json`](nix/release.json) and requests auto-merge. Auto-merge waits
+for the required Buildkite check and the organisation's required approval.
 
 Buildkite Exchange verifies the publishing pipeline's commit against
 `buildkite/nix`'s `main`. It issues a short-lived GitHub App token with contents
