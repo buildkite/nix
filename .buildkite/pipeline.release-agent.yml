@@ -1,7 +1,15 @@
 steps:
   - label: ":nix: Propose Agent package update"
     if: build.branch == "main" && build.pull_request.id == null && build.tag == null
-    command: scripts/propose-nix-release.sh
+    command: |
+      set -euo pipefail
+      gh_dir=$$(mktemp -d)
+      trap 'rm -rf "$$gh_dir"' EXIT
+      archive=gh_2.102.0_linux_amd64
+      curl -fsSL -o "$$gh_dir/gh.tar.gz" "https://github.com/cli/cli/releases/download/v2.102.0/$$archive.tar.gz"
+      echo "bb766f710eef8ede859c18578c72c327597cd4c8a85b06001b1f3843c6019386  $$gh_dir/gh.tar.gz" | sha256sum -c -
+      tar -xzf "$$gh_dir/gh.tar.gz" -C "$$gh_dir" --strip-components=2 "$$archive/bin/gh"
+      PATH="$$gh_dir:$$PATH" scripts/propose-nix-release.sh
     agents:
       queue: hosted
     concurrency:
